@@ -11,6 +11,13 @@ DAY0 = "2026-01-01"
 DAY_CLEAN = "2026-01-01"
 DAY_STALE = "2026-06-01"
 
+BODY = (
+    "## 结论\n导出前先判空，空文件直接返回。\n\n"
+    "## 边界\n非空文件不适用。\n\n"
+    "## 核心节\n- 见 app/export.py:12\n\n"
+    "## 检查点\n- 阶段：编码实施\n- 动作：先判空再写\n- 判据：空文件导出返回错误码 0\n"
+)
+
 
 def run(*args):
     return subprocess.run([sys.executable, str(DKB), *args], capture_output=True, text=True)
@@ -34,12 +41,22 @@ class DkbTest(unittest.TestCase):
     def inject(self, cid="KB-0001", by="楚歌", today=DAY0):
         return run("state", "--kb", self.kb, "--id", cid, "--to", "injected", "--by", by, "--today", today)
 
+    def fill_body(self, cid="KB-0001"):
+        p = self.card_path(cid)
+        text = p.read_text(encoding="utf-8")
+        end = text.find("\n---", 4)
+        p.write_text(text[: end + 4] + "\n" + BODY, encoding="utf-8")
+
     def test_new_creates_candidate_and_check_passes(self):
         r = self.new()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("新建候选卡 KB-0001", r.stdout)
         self.assertTrue(self.card_path().exists())
         self.assertIn("status: candidate", self.card_path().read_text(encoding="utf-8"))
+        r = run("check", "--kb", self.kb)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("模板占位文字", r.stdout)
+        self.fill_body()
         r = run("check", "--kb", self.kb)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("PASS KB-0001", r.stdout)
@@ -148,6 +165,7 @@ class DkbTest(unittest.TestCase):
 
     def test_audit_clean(self):
         self.new()
+        self.fill_body()
         self.inject()
         run("hit", "--kb", self.kb, "--id", "KB-0001", "--today", DAY_CLEAN)
         r = run("audit", "--kb", self.kb, "--today", DAY_CLEAN)
@@ -160,6 +178,11 @@ class DkbTest(unittest.TestCase):
         r = run("audit", "--kb", self.kb, "--today", DAY0)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("超了", r.stdout)
+
+    def test_top_must_be_positive(self):
+        r = run("search", "--kb", self.kb, "--query", "x", "--top", "0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--top", r.stderr)
 
 
 if __name__ == "__main__":

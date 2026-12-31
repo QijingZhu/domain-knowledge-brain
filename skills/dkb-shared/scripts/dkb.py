@@ -160,7 +160,19 @@ def validate_card(meta, body):
         for word in ("阶段", "动作", "判据"):
             if not any(word in line for line in lines):
                 issues.append(f"检查点缺「{word}」一行")
+    placeholders = placeholder_lines(body)
+    if placeholders:
+        issues.append(f"还有 {len(placeholders)} 处模板占位文字没改（如：{placeholders[0][:30]}）")
     return issues
+
+
+def placeholder_lines(body):
+    out = []
+    for line in body.splitlines():
+        s = line.strip().lstrip("-*").strip()
+        if s.startswith("（") and s.endswith("）"):
+            out.append(s)
+    return out
 
 
 def cmd_new(args):
@@ -282,6 +294,8 @@ def active_cards(kb):
 
 
 def cmd_search(args):
+    if args.top < 1:
+        raise SystemExit("--top 至少是 1")
     terms = [t for t in re.split(r"[\s,，、;；]+", args.query or "") if t]
     if not terms:
         raise SystemExit("--query 不能为空")
